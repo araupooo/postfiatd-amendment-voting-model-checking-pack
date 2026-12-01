@@ -1,0 +1,38 @@
+=== clean_reproduce.sh: fresh-temp-copy reproducibility proof ===
+pack: . (relative path; absolute paths are never printed)
+temp copy: <mktemp dir>/pack
+
+--- 1. copy pack to temp dir ---
+copied
+
+--- 1b. verify the COMMITTED manifests before any regeneration ---
+The copied manifests must match the copied files as committed;
+a mismatch here means the committed state itself is inconsistent,
+and no regeneration may paper over it.
+committed manifests verify (before regeneration)
+
+--- 2. wipe generated outputs in the temp copy ---
+wiped outputs/*, outputs/traces/*.txt, SHA256SUMS
+
+--- 3. re-run the whole pipeline in the temp copy ---
+run_all.sh in temp copy: exit 0
+
+--- 4. byte-compare regenerated files against the originals ---
+IDENTICAL outputs/exploration.log
+  SHA-256: fb737aea08f79a27a33e728f8dc8939e378dbbdaf99b7e3f474581227b9ea7d3
+IDENTICAL outputs/quorum_table.txt
+  SHA-256: ebad351af00d919e9d4c509861de0d34673638f20e231bc7c4ce122c3fdaaaa6
+IDENTICAL outputs/explorer_summary.json
+  SHA-256: d7d8a15119a65586d93d7a2ae93c5ea787ded16ee6acaa9bfe3c4480ec423520
+
+--- 5. regenerate the root manifest in the temp copy and diff ---
+IDENTICAL SHA256SUMS (root manifest)
+IDENTICAL outputs/SHA256SUMS (per-outputs manifest)
+
+--- 6. manifest check WITH a .git present (carry-forward fix) ---
+temp copy is now a git checkout (.git present, committed)
+IDENTICAL SHA256SUMS with .git present (no .git entries leaked)
+no .git paths in regenerated manifest
+verify_digests.sh passes in the git checkout
+
+=== clean_reproduce.sh: REPRODUCIBLE — all outputs byte-identical ===

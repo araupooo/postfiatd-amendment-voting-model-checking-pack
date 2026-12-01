@@ -1,0 +1,50 @@
+Quorum / threshold boundary table
+Source formula: AmendmentTable.cpp:326-341, 360-376;
+ratios SystemParameters.h:83,85 (pre-fix 204/256, post-fix 67/100).
+passes() is False when the amendment has zero votes, even if
+the threshold is 1 (AmendmentTable.cpp:365-367).
+
+fix_enabled  N_trusted  threshold  min_passing_k  rule
+      False          1          1              1  votes >= threshold
+      False          2          1              1  votes >= threshold
+      False          3          2              2  votes >= threshold
+      False          4          3              3  votes >= threshold
+      False          5          3              3  votes >= threshold
+      False          6          4              4  votes >= threshold
+      False          7          5              5  votes >= threshold
+      False          8          6              6  votes >= threshold
+      False          9          7              7  votes >= threshold
+      False         10          7              7  votes >= threshold
+      False         11          8              8  votes >= threshold
+      False         12          9              9  votes >= threshold
+      False         13         10             10  votes >= threshold
+      False         14         11             11  votes >= threshold
+      False         15         11             11  votes >= threshold
+      False         16         12             12  votes >= threshold
+       True          1          1              1  votes >= threshold
+       True          2          1              2  votes > threshold (strict)
+       True          3          2              3  votes > threshold (strict)
+       True          4          2              3  votes > threshold (strict)
+       True          5          3              4  votes > threshold (strict)
+       True          6          4              5  votes > threshold (strict)
+       True          7          4              5  votes > threshold (strict)
+       True          8          5              6  votes > threshold (strict)
+       True          9          6              7  votes > threshold (strict)
+       True         10          6              7  votes > threshold (strict)
+       True         11          7              8  votes > threshold (strict)
+       True         12          8              9  votes > threshold (strict)
+       True         13          8              9  votes > threshold (strict)
+       True         14          9             10  votes > threshold (strict)
+       True         15         10             11  votes > threshold (strict)
+       True         16         10             11  votes > threshold (strict)
+
+Boundary cases of interest (post-fix, N >= 2):
+  N=2: threshold 1, need 2/2 (expected 2/2)
+  N=3: threshold 2, need 3/3 (expected 3/3)
+  N=4: threshold 2, need 3/4 (expected 3/4)
+  N=10: threshold 6, need 7/10 (expected 7/10)
+  N=16: threshold 10, need 11/16 (expected 11/16)
+  N=100 (computed, not swept): threshold 67, need 68/100.
+
+Formula conformance: all 32 (N, fix) boundaries match the
+source formula exactly; monotonicity holds everywhere.

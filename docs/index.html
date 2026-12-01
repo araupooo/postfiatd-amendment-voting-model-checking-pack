@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Postfiatd amendment voting — model-checking findings</title>
+<style>
+  :root { --ink: #1a1a1a; --muted: #5a5a5a; --line: #d8d8d8; --bg: #ffffff;
+          --soft: #f6f6f4; --ok: #1e7a34; --warn: #9a5b00; --bad: #a31f1f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         color: var(--ink); background: var(--bg); line-height: 1.55; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 1.7em; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 1.25em; margin: 32px 0 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  h3 { font-size: 1.05em; margin: 20px 0 4px; }
+  p, li { font-size: 0.98em; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; }
+  pre { background: var(--soft); border: 1px solid var(--line); border-radius: 6px;
+        padding: 12px 14px; overflow-x: auto; }
+  .lede { color: var(--muted); font-size: 1.05em; }
+  .pin { background: var(--soft); border: 1px solid var(--line); border-radius: 6px;
+         padding: 10px 14px; font-size: 0.92em; }
+  .pin code { overflow-wrap: anywhere; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 0.93em; }
+  th, td { border: 1px solid var(--line); padding: 7px 9px; text-align: left; vertical-align: top; }
+  th { background: var(--soft); }
+  .holds { color: var(--ok); font-weight: 700; }
+  .finding { border-left: 4px solid var(--bad); background: #fdf6f6; padding: 12px 14px; border-radius: 0 6px 6px 0; margin: 12px 0; }
+  .obs { border-left: 4px solid var(--warn); background: #fdf9f0; padding: 12px 14px; border-radius: 0 6px 6px 0; margin: 12px 0; }
+  .finding h3, .obs h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 0.75em; font-weight: 700; padding: 1px 7px;
+         border-radius: 20px; margin-right: 6px; vertical-align: 1px; }
+  .tag.high { background: #fbe3e3; color: var(--bad); }
+  .tag.info { background: #fbefd8; color: var(--warn); }
+  .small { color: var(--muted); font-size: 0.88em; }
+  footer { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Postfiatd amendment voting — model-checking findings</h1>
+<p class="lede">An executable model of the postfiatd amendment lifecycle
+(proposal, vote collection, quorum, activation, veto, rollback) with an
+exhaustive state-space explorer that checks its safety and liveness
+properties. Every modelled transition is mapped to a grep-verified
+source citation.</p>
+
+<div class="pin">
+Pinned source: postfiatd commit
+<code>0085a1ff885d6a446369cf73a4430f75af22be55</code><br>
+Model: Python 3 standard library only (<code>model/amendment_model.py</code>,
+<code>model/explorer.py</code>). No third-party packages, no network access.<br>
+Full pack: model, explorer, citations, property report, claim index, both
+SHA-256 manifests, reproduction scripts, CI workflow.
+</div>
+
+<h2>Headline results</h2>
+<ul>
+  <li><strong>All eight properties hold</strong> within the explored bounds:
+    6,176 states and 81,600 transitions in the single-amendment BFS
+    (96 configuration executions, 84 distinct parameter tuples), 118
+    layered states (44 distinct ledger states) and 592 transitions in the
+    ledger-layer BFS — <strong>0 violations</strong>. The explorer fails
+    closed (non-zero exit on any property, formula, or scenario failure),
+    proven by mutation tests with four deliberately broken
+    implementations.</li>
+  <li><strong>Post-fix majority boundary: 11/16.</strong> Threshold
+    <code>floor(16 &times; 67 / 100) = 10</code>, pass iff votes &gt; threshold.
+    N=2 needs 2/2, N=3 needs 3/3, N=4 needs 3/4, N=10 needs 7/10.
+    Single validator: 1/1 passes (deliberate exception).</li>
+  <li><strong>One finding (HIGH):</strong> the pinned tree's own unit-test
+    expectations encode a threshold rule that exists nowhere in the tree's
+    code. The tests expect a 13/16 boundary; the implementation's post-fix
+    rule gives 11/16. See F1 below.</li>
+  <li>Quorum count sweep: 32 (N, fix) boundaries, 0 formula failures.</li>
+</ul>
+
+<h2>Properties</h2>
+<table>
+  <tr><th>Property</th><th>Statement (short)</th><th>Result</th></tr>
+  <tr><td>P1 — Quorum enforcement</td><td>gotMajority only when <code>passes()</code> holds; no round below quorum</td><td class="holds">HOLDS</td></tr>
+  <tr><td>P2 — Veto correctness</td><td>In-window veto blocks proposals; too-late veto changes nothing; veto never clears a recorded majority; veto does not block lost-majority</td><td class="holds">HOLDS</td></tr>
+  <tr><td>P3 — Double-activation impossibility</td><td>Enable emitted at most once; enabled is terminal; second enable rejected</td><td class="holds">HOLDS</td></tr>
+  <tr><td>P4 — Rollback safety</td><td>Enabled set only grows; duplicate gotMajority rejected, CloseTime pinned; lost removes exactly one entry; both flags rejected</td><td class="holds">HOLDS</td></tr>
+  <tr><td>P5 — Liveness: sustained supermajority</td><td>Majority recorded + hold expired + tally passes + local vote up + quorum gate met ⇒ the round enables (per-round response; eventual activation needs future quorum-eligible rounds)</td><td class="holds">HOLDS</td></tr>
+  <tr><td>P6 — Liveness: vetoed never activates</td><td>Local vote down in a round ⇒ no enable that round; down in every round ⇒ enabled unreachable; obsolete never enables</td><td class="holds">HOLDS</td></tr>
+  <tr><td>P7 — No vote counted after close</td><td>Once enabled: no action, no applicable pseudo-transaction, no validation vote for it</td><td class="holds">HOLDS</td></tr>
+  <tr><td>P8 — Hold from first majority</td><td>No enable before t0 + hold, even if the tally passes; earliest enable is the first flag ledger with close time ≥ t0 + hold (quorum gate met, tally passing); a lost tally in the expiry round loses (not enables); hold restarts on re-gain</td><td class="holds">HOLDS</td></tr>
+</table>
+<p class="small">Bounds: single-amendment BFS — N in {1,2,3,4}, fix on/off,
+quorum in {1, N}, supported yes/no, initial vote up/down/obsolete, horizon
+8 weekly rounds, hold 2 rounds, every present-count, up-vote count, and
+veto/unVeto choice per round (96 configuration executions, 84 distinct
+parameter tuples). Ledger BFS — 2 amendments, all pseudo-transaction
+sequences to depth 5, visited key (ledger state, depth). Count sweep — N
+= 1..16, every vote count. Details: <code>properties/properties.md</code>.</p>
+
+<h2>Findings</h2>
+
+<div class="finding">
+<h3><span class="tag high">HIGH</span> F1 — Unit-test expectations encode a threshold rule that matches neither rule in the tree</h3>
+<p>In the pinned tree, <code>testDetectMajority</code>,
+<code>testLostMajority</code>, and <code>testValidatorFlapping</code> all
+carry expectations consistent with a <strong>strict-greater-than-80%</strong>
+majority rule (threshold <code>floor(N &times; 80 / 100)</code>, pass iff
+votes &gt; threshold) — and inconsistent with both rules actually present
+in the code (pre-fix 204/256 with <code>&gt;=</code>; post-fix 67/100 with
+strict <code>&gt;</code>).</p>
+<p>Executed evidence (harness replicas in <code>model/explorer.py</code>,
+unedited log <code>outputs/exploration.log</code> sections 4–5, 7):</p>
+<ul>
+  <li><code>testDetectMajority</code>, fix-enabled pass: 5 failed rounds
+    (8 failed Boolean expectations) — majority first at 11/16 actual
+    support, enable at week 13; the test expects 13/16 and week 15.
+    Pre-fix pass: 0 failed rounds (first majority at loop k=13, actual
+    support 12/16).</li>
+  <li><code>testLostMajority</code>, fix-enabled pass: 2 failed rounds
+    (2 failed Boolean expectations) — majority still held at 12/16 and
+    11/16; the test expects it lost at 12/16. Pre-fix pass: 0 failed
+    rounds.</li>
+  <li><code>testValidatorFlapping</code>, 25h flapping, fix-enabled pass:
+    51 mismatches — the majority is never lost (8/10 still passes), so the
+    amendment enables at hour 169; the test expects it never to enable.
+    23h flapping: 0 mismatches. The fix-off 25h pass also shows 51
+    mismatches, but it is an extra diagnostic only: the source test skips
+    the fix-off pass.</li>
+  <li>Hypothesis check: the same replicas under a hypothetical strict-80%
+    rule give <strong>0 mismatches everywhere</strong> — showing the
+    expectations are consistent with the tests' documented strict-80%
+    intent. The finite replicas do not uniquely identify the rule for
+    general N (a strict-81% rule also gives 0 mismatches).</li>
+</ul>
+<p><strong>What was not established:</strong> whether the C++ suite actually
+fails in this tree — building it requires a full <code>rippled</code> build,
+which was not done here. F1 is a traced result from a faithful Python
+re-implementation of the harness logic, falsifiable by a suite run.</p>
+</div>
+
+<div class="obs">
+<h3><span class="tag info">INFO</span> O1 — A veto after a majority is recorded does not clear the majority</h3>
+<p>The lost-majority branch is driven by the validator tally, not the local
+vote. A late veto only withholds this node's own proposals; the majority
+stands until validators drop below threshold. Un-vetoing after the hold
+expires does not retroactively enable.</p>
+</div>
+
+<div class="obs">
+<h3><span class="tag info">INFO</span> O2 — The single-validator exception is deliberate</h3>
+<p>With exactly one trusted validation, <code>passes()</code> uses
+<code>&gt;=</code>, so 1/1 passes. A naive "always strict &gt;" model would
+flag this; the source states the exception explicitly.</p>
+</div>
+
+<div class="obs">
+<h3><span class="tag info">INFO</span> O3 — Obsolete amendments can gain and lose majority forever without ever enabling</h3>
+<p>An obsolete amendment's vote can never be up, so this node never proposes
+gotMajority or enable for it — but other validators can still vote for it,
+so the ledger can record (and lose) a majority for it indefinitely.
+"Majority implies eventual enable" is false for this case.</p>
+</div>
+
+<div class="obs">
+<h3><span class="tag info">INFO</span> O4 — Vote records expire lazily, at round boundaries</h3>
+<p>The 24h expiry is evaluated inside <code>recordVotes</code> on each
+voting round, against the round's close time — not on a timer. The flapping
+simulation reproduces the boundary exactly: a validator absent 23h keeps its
+cached vote; at 25h of absence the record is cleared in that round.</p>
+</div>
+
+<h2>How the machine works (model summary)</h2>
+<p>Three layers: (1) the per-node <code>AmendmentTable</code> — local vote
+intent (up / down / obsolete), supported flag, one-way enabled flag, and the
+trusted-vote tally with 24h expiry; (2) the consensus layer — votes ride on
+validations as an up-vote list only, and <code>doVoting</code> runs once per
+flag ledger (every 256th ledger) and only when trusted validations number at
+least <code>quorum()</code>; (3) the ledger <code>Amendments</code> object —
+the recorded majority array (CloseTime of first majority) and the enabled
+set, applied by <code>Change::applyAmendment</code>.</p>
+<p>The <code>doVoting</code> branch order is load-bearing: got-majority,
+then lost-majority, then enable. A majority lost in the very flag round
+where the hold expires is lost, not enabled. The enable branch requires the
+proposing node's own local vote to be up — not merely the validator
+majority.</p>
+<p>Subject amendments: <code>PF_AccountExclusion</code> and
+<code>PF_ValidatorVoteTracking</code> (both <code>DefaultNo</code> in this
+tree). IDs computed by <code>sha512Half(name)</code>.</p>
+
+<h2>Claims</h2>
+<p>9 PROVEN claims (source facts and exhaustive-boundary results), 16
+MODEL-CHECKED claims (within the stated bounds), 9 UNTESTABLE claims
+(live network state, the C++ suite run, multi-proposer races, minutes-scale
+staleness, and anything beyond the explorer's bounds). Full index:
+<code>reports/claim-index.md</code>.</p>
+
+<h2>Reproduction</h2>
+<pre>bash scripts/run_all.sh          # full pipeline; exit 0 expected
+sh scripts/verify_digests.sh     # both SHA-256 manifests
+bash scripts/clean_reproduce.sh  # fresh-copy byte-identical proof + .git check
+python3 scripts/mutation_tests.py  # broken implementations must FAIL
+PYTHONHASHSEED=0 python3 model/explorer.py outputs   # explorer only</pre>
+<p class="small">Python 3.12, standard library only. No network access, no build
+step. Both manifests use full 64-character SHA-256 hashes.</p>
+
+<footer>
+<p class="small">Pinned source: postfiatd commit
+<code>0085a1ff885d6a446369cf73a4430f75af22be55</code>. Re-verify:
+<code>git rev-parse HEAD</code> in any checkout of that commit. All
+file:line citations were verified with <code>grep -n</code> on the local
+checkout; see <code>CITATIONS.md</code>. Full report:
+<code>reports/property-verification-report.md</code>.</p>
+</footer>
+</main>
+</body>
+</html>

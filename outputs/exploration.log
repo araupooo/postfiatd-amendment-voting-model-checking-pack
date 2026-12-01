@@ -1,0 +1,130 @@
+postfiatd amendment voting model -- exhaustive explorer
+model: model/amendment_model.py (stdlib only)
+pinned source: see CITATIONS.md
+
+== 1. quorum / threshold count sweep (N=1..16, fix on/off) ==
+boundaries checked: 32
+formula failures: 0
+post-fix minimum passing votes: N=2 -> 2/2, N=3 -> 3/3, N=4 -> 3/4, N=10 -> 7/10, N=16 -> 11/16
+single-validator exception: N=1, 1/1 passes (>= rule)
+
+== 2. exhaustive BFS, single-amendment machine ==
+configurations (executions): 96 (84 distinct parameter tuples; quorum=1 repeats at N=1; N in 1..4, fix on/off, quorum in 1/N, supported yes/no, initial vote up/down/obsolete; horizon 8 weekly rounds, hold 2 rounds)
+states explored (summed over configuration executions): 6176
+transitions explored: 81600
+violations: 0
+
+== 3. exhaustive BFS, ledger layer (2 amendments, depth <= 5) ==
+states explored (layered by depth): 118 (44 distinct ledger states)
+transitions explored: 592
+  action_on_enabled_rejected: 64 transitions exercised
+  both_flags_rejected: 148 transitions exercised
+  duplicate_got_rejected: 78 transitions exercised
+  enable_twice_rejected: 32 transitions exercised
+  lost_without_majority_rejected: 70 transitions exercised
+violations: 0
+
+== 4. validator-flapping simulation (testValidatorFlapping replica) ==
+fix_0_flap_23h: mismatches vs test expectations: 0; harness errors: 0; enabled at end: True
+fix_0_flap_25h: mismatches vs test expectations: 51; harness errors: 0; enabled at end: True
+  MISMATCH: hour 26: majority present=True but test expects False (delay=25, validators=most)
+  MISMATCH: hour 52: majority present=True but test expects False (delay=25, validators=most)
+  MISMATCH: hour 78: majority present=True but test expects False (delay=25, validators=most)
+  MISMATCH: hour 104: majority present=True but test expects False (delay=25, validators=most)
+  MISMATCH: hour 130: majority present=True but test expects False (delay=25, validators=most)
+  MISMATCH: hour 156: majority present=True but test expects False (delay=25, validators=most)
+  ... and 45 more (full list in explorer_summary.json)
+fix_1_flap_23h: mismatches vs test expectations: 0; harness errors: 0; enabled at end: True
+fix_1_flap_25h: mismatches vs test expectations: 51; harness errors: 0; enabled at end: True
+  MISMATCH: hour 26: majority present=True but test expects False (delay=25, validators=most)
+  MISMATCH: hour 52: majority present=True but test expects False (delay=25, validators=most)
+  MISMATCH: hour 78: majority present=True but test expects False (delay=25, validators=most)
+  MISMATCH: hour 104: majority present=True but test expects False (delay=25, validators=most)
+  MISMATCH: hour 130: majority present=True but test expects False (delay=25, validators=most)
+  MISMATCH: hour 156: majority present=True but test expects False (delay=25, validators=most)
+  ... and 45 more (full list in explorer_summary.json)
+
+== 5. harness trace (testDetectMajority / testLostMajority) ==
+testDetectMajority_fix_0: failed rounds: 0 (0 failed Boolean expectations)
+    k= 0 yes_votes= 0 our_votes=1 enabled=0 majority=0
+    k= 1 yes_votes= 0 our_votes=1 enabled=0 majority=0
+    k= 2 yes_votes= 1 our_votes=1 enabled=0 majority=0
+    k= 3 yes_votes= 2 our_votes=1 enabled=0 majority=0
+    k= 4 yes_votes= 3 our_votes=1 enabled=0 majority=0
+    k= 5 yes_votes= 4 our_votes=1 enabled=0 majority=0
+    k= 6 yes_votes= 5 our_votes=1 enabled=0 majority=0
+    k= 7 yes_votes= 6 our_votes=1 enabled=0 majority=0
+    k= 8 yes_votes= 7 our_votes=1 enabled=0 majority=0
+    k= 9 yes_votes= 8 our_votes=1 enabled=0 majority=0
+    k=10 yes_votes= 9 our_votes=1 enabled=0 majority=0
+    k=11 yes_votes=10 our_votes=1 enabled=0 majority=0
+    k=12 yes_votes=11 our_votes=1 enabled=0 majority=0
+    k=13 yes_votes=12 our_votes=1 enabled=0 majority=1
+    k=14 yes_votes=13 our_votes=1 enabled=0 majority=1
+    k=15 yes_votes=14 our_votes=1 enabled=1 majority=0
+    k=16 yes_votes=15 our_votes=0 enabled=1 majority=0
+    k=17 yes_votes= 0 our_votes=0 enabled=1 majority=0
+testDetectMajority_fix_1: failed rounds: 5 (8 failed Boolean expectations)
+  EXPECTATION FAILURE: {'k': 11, 'expected': {'our_votes_nonempty': True, 'enabled_nonempty': False, 'majority_nonempty': False}, 'got': {'our_votes_nonempty': True, 'enabled_nonempty': False, 'majority_nonempty': True}}
+  EXPECTATION FAILURE: {'k': 12, 'expected': {'our_votes_nonempty': True, 'enabled_nonempty': False, 'majority_nonempty': False}, 'got': {'our_votes_nonempty': True, 'enabled_nonempty': False, 'majority_nonempty': True}}
+  EXPECTATION FAILURE: {'k': 13, 'expected': {'our_votes_nonempty': True, 'enabled_nonempty': False, 'majority_nonempty': True}, 'got': {'our_votes_nonempty': True, 'enabled_nonempty': True, 'majority_nonempty': False}}
+  EXPECTATION FAILURE: {'k': 14, 'expected': {'our_votes_nonempty': True, 'enabled_nonempty': False, 'majority_nonempty': True}, 'got': {'our_votes_nonempty': False, 'enabled_nonempty': True, 'majority_nonempty': False}}
+  EXPECTATION FAILURE: {'k': 15, 'expected': {'our_votes_nonempty': True, 'enabled_nonempty': True, 'majority_nonempty': False}, 'got': {'our_votes_nonempty': False, 'enabled_nonempty': True, 'majority_nonempty': False}}
+    k= 0 yes_votes= 0 our_votes=1 enabled=0 majority=0
+    k= 1 yes_votes= 1 our_votes=1 enabled=0 majority=0
+    k= 2 yes_votes= 2 our_votes=1 enabled=0 majority=0
+    k= 3 yes_votes= 3 our_votes=1 enabled=0 majority=0
+    k= 4 yes_votes= 4 our_votes=1 enabled=0 majority=0
+    k= 5 yes_votes= 5 our_votes=1 enabled=0 majority=0
+    k= 6 yes_votes= 6 our_votes=1 enabled=0 majority=0
+    k= 7 yes_votes= 7 our_votes=1 enabled=0 majority=0
+    k= 8 yes_votes= 8 our_votes=1 enabled=0 majority=0
+    k= 9 yes_votes= 9 our_votes=1 enabled=0 majority=0
+    k=10 yes_votes=10 our_votes=1 enabled=0 majority=0
+    k=11 yes_votes=11 our_votes=1 enabled=0 majority=1
+    k=12 yes_votes=12 our_votes=1 enabled=0 majority=1
+    k=13 yes_votes=13 our_votes=1 enabled=1 majority=0
+    k=14 yes_votes=14 our_votes=0 enabled=1 majority=0
+    k=15 yes_votes=15 our_votes=0 enabled=1 majority=0
+    k=16 yes_votes=16 our_votes=0 enabled=1 majority=0
+    k=17 yes_votes= 0 our_votes=0 enabled=1 majority=0
+testLostMajority_fix_0: failed rounds: 0 (0 failed Boolean expectations)
+testLostMajority_fix_1: failed rounds: 2 (2 failed Boolean expectations)
+  EXPECTATION FAILURE: {'i': 4, 'votes': 12, 'expected': {'our_votes_nonempty': True, 'enabled_nonempty': False, 'majority_nonempty': False}, 'got': {'our_votes_nonempty': True, 'enabled_nonempty': False, 'majority_nonempty': True}}
+  EXPECTATION FAILURE: {'i': 5, 'votes': 11, 'expected': {'our_votes_nonempty': True, 'enabled_nonempty': False, 'majority_nonempty': False}, 'got': {'our_votes_nonempty': True, 'enabled_nonempty': False, 'majority_nonempty': True}}
+
+== 6. UNL change mid-hold + negative-UNL round ==
+  A round 1: actions={'56857392beadce1e4b0d754a91b73f1d053657af4fdd585455d4ffbcd5307be0': '0x10000'} majority={'56857392beadce1e4b0d754a91b73f1d053657af4fdd585455d4ffbcd5307be0': 604800}
+  A round 2 (v0 negative-UNL excluded, mid-hold): actions={} tally trusted=4 up=3 majority={'56857392beadce1e4b0d754a91b73f1d053657af4fdd585455d4ffbcd5307be0': 604800}
+  A majority CloseTime unchanged across the negative-UNL round (as required)
+  A round 3 (UNL 5->3, 3/3 up, hold expired): actions={'56857392beadce1e4b0d754a91b73f1d053657af4fdd585455d4ffbcd5307be0': '0x0'} majority={} enabled=['56857392beadce1e4b0d754a91b73f1d053657af4fdd585455d4ffbcd5307be0']
+  A amendment enabled in the expiry round on the reduced-set tally; the recorded majority entry was removed on enable (as Change.cpp requires)
+  B round 2: majority={'56857392beadce1e4b0d754a91b73f1d053657af4fdd585455d4ffbcd5307be0': 604800} (CloseTime week 1)
+  B round 3 (UNL 5->3, 2/3 up, hold expires this round): actions={'56857392beadce1e4b0d754a91b73f1d053657af4fdd585455d4ffbcd5307be0': '0x20000'} majority={} enabled=[]
+  B majority lost (not enabled) in the expiry round, as the branch order requires; hold restarts from scratch
+  B round 4 (3/3 up again): actions={'56857392beadce1e4b0d754a91b73f1d053657af4fdd585455d4ffbcd5307be0': '0x10000'} majority={'56857392beadce1e4b0d754a91b73f1d053657af4fdd585455d4ffbcd5307be0': 2419200}
+  B re-gained majority carries the new CloseTime (week 4); the hold restarts from the second majority
+scenario violations: 0
+
+== 7. hypothesis check: strict-80% threshold rule ==
+Under a hypothetical strict->80% rule (threshold floor(N*80/100), strict >), the fix-enabled harness replicas show:
+  flapping_fix_1_flap_23h_mismatches: 0
+  flapping_fix_1_flap_25h_mismatches: 0
+  testDetectMajority_fix_1_failures: 0
+  testLostMajority_fix_1_failures: 0
+Zero mismatches under this rule show the test expectations are
+consistent with the tests' documented strict-80% intent; the
+finite replicas do not uniquely identify the rule for general
+N (a strict-81% rule also gives zero mismatches here).
+
+== 8. unsupported-amendment signals + firstUnsupportedExpected_ assertions ==
+  first_unsupported_expected: PASS
+  first_unsupported_expected_excludes_enabled: PASS
+  first_unsupported_expected_excludes_supported: PASS
+  unsupported_enable_blocked: PASS
+  unsupported_got_majority_warns: PASS
+unsupported-check failures: 0
+
+model-checking violations (BFS sections 2-3): 0
+summary written to outputs/explorer_summary.json
+all property, formula, and scenario checks passed -- exit 0
