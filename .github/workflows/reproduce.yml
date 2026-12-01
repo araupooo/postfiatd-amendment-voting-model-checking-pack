@@ -1,0 +1,70 @@
+name: reproduce
+
+# Fresh-clone reproduction: clone the pack, verify the COMMITTED manifests
+# before any regeneration, re-run the explorer, and compare the
+# regenerated outputs and manifests against the saved committed originals.
+# This workflow runs on every push and pull request.
+#
+# Fail-closed order (finding: regenerating manifests before verifying
+# them is self-fulfilling -- drifted outputs simply acquire new matching
+# digests and pass):
+#   1. verify the committed manifests against the committed files;
+#   2. save the committed outputs + manifests aside;
+#   3. run the full pipeline (explorer + manifests + mutation tests);
+#   4. compare regenerated outputs/manifests byte-for-byte against the
+#      saved committed originals (any drift fails the run);
+#   5. re-verify the (regenerated) manifests and run the clean-room proof.
+#
+# NOTE: this file is staged in the pack and added to the repository via
+# the web interface (the API cannot write workflow files); it is not
+# created by automation here.
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the pack (fresh clone)
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify committed manifests BEFORE any regeneration
+        run: sh scripts/verify_digests.sh
+
+      - name: Save committed outputs and manifests
+        run: |
+          mkdir -p /tmp/committed-baseline/outputs
+          cp outputs/exploration.log outputs/quorum_table.txt outputs/explorer_summary.json /tmp/committed-baseline/outputs/
+          cp SHA256SUMS /tmp/committed-baseline/SHA256SUMS
+          cp outputs/SHA256SUMS /tmp/committed-baseline/outputs/SHA256SUMS
+
+      - name: Run the full pipeline (explorer + manifests + verification + mutation tests)
+        run: bash scripts/run_all.sh
+
+      - name: Compare regenerated outputs and manifests against committed originals
+        run: |
+          cmp /tmp/committed-baseline/outputs/exploration.log outputs/exploration.log
+          cmp /tmp/committed-baseline/outputs/quorum_table.txt outputs/quorum_table.txt
+          cmp /tmp/committed-baseline/outputs/explorer_summary.json outputs/explorer_summary.json
+          cmp /tmp/committed-baseline/SHA256SUMS SHA256SUMS
+          cmp /tmp/committed-baseline/outputs/SHA256SUMS outputs/SHA256SUMS
+
+      - name: Verify both manifests (regenerated)
+        run: sh scripts/verify_digests.sh
+
+      - name: Mutation tests (broken implementations must fail the pipeline)
+        run: python3 scripts/mutation_tests.py
+
+      - name: Clean-room reproduction (fresh copy + .git-present manifest check)
+        run: bash scripts/clean_reproduce.sh
+
+      - name: Show the explorer log
+        if: always()
+        run: cat outputs/exploration.log
